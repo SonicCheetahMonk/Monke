@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monke Backrooms</title>
+<style>body{margin:0;overflow:hidden;font-family:sans-serif}#info{position:fixed;top:8px;left:8px;background:#0009;color:#fff;padding:8px;border-radius:6px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="info">VR: push off the ground with your hands, right stick to turn.<br>PC preview: WASD to walk, drag to look.</div>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.append(renderer.domElement, VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 80);
+const rig = new THREE.Group();
+rig.add(camera);
+scene.add(rig, new THREE.HemisphereLight(0xffffff, 0x555544, 2.2));
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- world building ----------
+const solids = [];   // everything you can touch
+const portals = [];
+
+// x,z = centre, y = bottom of the box
+function box(x, y, z, w, h, d, color, solid = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+  m.position.set(x, y + h / 2, z);
+  scene.add(m);
+  if (solid) solids.push(new THREE.Box3().setFromObject(m));
+  return m;
+}
+
+function sign(text, x, y, z) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#111'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#fff'; g.font = 'bold 48px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+  m.position.set(x, y, z);
+  if (z > 0) m.rotation.y = Math.PI;   // face into the room
+  scene.add(m);
+}
+
+function portal(x, z, color, label, to) {
+  const m = box(x, 0, z, 1.6, 2.2, 0.2, color, false);
+  m.material = new THREE.MeshBasicMaterial({ color });
+  portals.push({ area: new THREE.Box3().setFromObject(m).expandByScalar(0.25), to });
+  sign(label, x, 2.6, z);
+}
+
+const areas = {
+  lobby:     { spawn: new THREE.Vector3(0, 1, 3),   sky: 0x87ceeb },
+  forest:    { spawn: new THREE.Vector3(100, 1, 8), sky: 0x5f8f6f },
+  backrooms: { spawn: new THREE.Vector3(200, 1, 4), sky: 0x2b2710 },
+};
+
+// 1. Lobby
+box(0, -1, 0, 14, 1, 14, 0x8b6b4a);
+for (const [x, z, w, d] of [[0,-7,14,.5],[0,7,14,.5],[-7,0,.5,14],[7,0,.5,14]])
+  box(x, 0, z, w, 3.5, d, 0x6d4c34);
+box(-4, 0, -3, 2, 0.6, 2, 0xc98b4a);
+box(-5, 0, -5, 2, 1.4, 2, 0xc98b4a);
+portal(3, -6.5, 0x33cc55, 'FOREST', 'forest');
+
+// 2. Forest
+box(100, -1, 0, 30, 1, 30, 0x3f7d3a);
+for (const [x, z, w, d] of [[100,-15,30,1],[100,15,30,1],[85,0,1,30],[115,0,1,30]])
+  box(x, 0, z, w, 5, d, 0x2f4f2f);
+for (const [x, z] of [[-8,-6],[-3,-9],[5,-4],[9,-10],[-10,4],[8,6],[1,1],[-5,9]]) {
+  box(100 + x, 0, z, 0.8, 5, 0.8, 0x5b3a22);          // trunk (climbable)
+  box(100 + x, 4, z, 3, 1.2, 3, 0x2e6b2e);            // leaves
+}
+box(96, 0, -2, 1.5, 0.8, 1.5, 0x777777);
+box(105, 0, 2, 2, 1.2, 2, 0x777777);
+portal(100, 13.5, 0x4aa3ff, 'LOBBY', 'lobby');
+portal(112, -13.5, 0xe8d44d, '???', 'backrooms');     // hidden in the corner
+
+// 3. Backrooms entrance
+box(200, -1, 0, 12, 1, 12, 0x9c8a3c);
+box(200, 3, 0, 12, 0.5, 12, 0xd8cf8a);
+for (const [x, z, w, d] of [[0,-6,12,.5],[0,6,12,.5],[-6,0,.5,12],[6,0,.5,12],[-2,-1,4,.4],[3,1,.4,4]])
+  box(200 + x, 0, z, w, 3, d, 0xc9b94f);
+for (const [x, z] of [[-3,3],[0,-3],[3,-3]])
+  box(200 + x, 2.95, z, 1.2, 0.05, 0.6, 0xffffee, false);
+portal(195, -5.5, 0x050505, 'LEVEL 0', 'backrooms');  // loops you back, for now
+portal(204, 5.4, 0x4aa3ff, 'LOBBY', 'lobby');
+
+// ---------- hands ----------
+const HAND_R = 0.09, ARM = 1.4;
+const fur = new THREE.MeshLambertMaterial({ color: 0x3b2618 });
+const skin = new THREE.MeshLambertMaterial({ color: 0x8a5a3c });
+const block = (w, h, d, mat) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+
+// a finger is two joints, each pivoting at its base
+function finger(parent, x, y, z, len, thick) {
+  const base = new THREE.Group(), tip = new THREE.Group();
+  base.position.set(x, y, z);
+  const a = block(thick, thick, len, skin), b = block(thick * 0.9, thick * 0.9, len, skin);
+  a.position.z = b.position.z = -len / 2;
+  tip.position.z = -len;
+  tip.add(b); base.add(a, tip); parent.add(base);
+  return { base, tip, curl: 0 };
+}
+
+function monkeyHand() {
+  const root = new THREE.Group();
+  root.add(block(0.07, 0.14, 0.11, skin));
+  const fingers = [0.05, 0.015, -0.02, -0.055].map(y => finger(root, 0, y, -0.055, 0.05, 0.03));
+  const thumb = finger(root, 0, 0.08, 0.02, 0.045, 0.036);
+  scene.add(root);
+  return { root, fingers, thumb };
+}
+
+function limb(r1, r2) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, 1, 8), fur);
+  scene.add(m);
+  return m;
+}
+
+const hands = [0, 1].map(i => {
+  const controller = renderer.xr.getControllerGrip(i);   // where the hand is
+  const ray = renderer.xr.getController(i);              // which way it points
+  rig.add(controller, ray);
+  const h = {
+    controller, ray, ...monkeyHand(),
+    upper: limb(0.05, 0.075), fore: limb(0.065, 0.05),
+    side: i ? 1 : -1, pad: null,
+    anchor: null, normal: new THREE.Vector3(), connected: false,
+  };
+  controller.addEventListener('connected', e => {
+    h.connected = true;
+    h.pad = e.data.gamepad;
+    h.side = e.data.handedness === 'left' ? -1 : 1;
+  });
+  controller.addEventListener('disconnected', () => { h.connected = false; h.anchor = null; h.pad = null; });
+  return h;
+});
+
+// stretch a cylinder from point a to point b
+function stretch(m, a, b) {
+  const d = b.clone().sub(a), len = d.length();
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.scale.y = len;
+  if (len > 1e-6) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(len));
+}
+
+function curl(f, target, inward, dt) {
+  f.curl += (target - f.curl) * Math.min(1, dt * 18);
+  f.base.rotation.y = f.tip.rotation.y = inward * f.curl * 1.4;
+}
+
+function drawArm(h, dt) {
+  const show = renderer.xr.isPresenting && h.connected;
+  h.root.visible = h.upper.visible = h.fore.visible = show;
+  if (!show) return;
+  h.root.position.copy(h.anchor || handPos(h));
+  h.ray.getWorldQuaternion(h.root.quaternion);
+
+  // fingers: trigger = pointer finger, grip = other three, thumb = resting on a button or stick
+  const b = h.pad ? h.pad.buttons : [];
+  const trigger = b[0] ? b[0].value : 0, grip = b[1] ? b[1].value : 0;
+  const thumbDown = [3, 4, 5].some(n => b[n] && (b[n].touched || b[n].pressed));
+  h.fingers.forEach((f, n) => curl(f, n === 0 ? trigger : grip, h.side, dt));
+  curl(h.thumb, thumbDown ? 1 : 0, h.side, dt);
+
+  // shoulders follow where your head faces (left/right only)
+  const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  const right = new THREE.Vector3(-forward.z, 0, forward.x);
+  const shoulder = headPos().addScaledVector(right, 0.2 * h.side).addScaledVector(forward, -0.08);
+  shoulder.y -= 0.25;
+  const elbow = shoulder.clone().lerp(h.root.position, 0.5).addScaledVector(right, 0.12 * h.side);
+  elbow.y -= 0.1;
+  stretch(h.upper, shoulder, elbow);
+  stretch(h.fore, elbow, h.root.position);
+}
+
+const headPos = () => camera.getWorldPosition(new THREE.Vector3());
+function handPos(h) {
+  const head = headPos();
+  return h.controller.getWorldPosition(new THREE.Vector3()).sub(head).multiplyScalar(ARM).add(head);
+}
+
+// how far a sphere must move to get out of a box (null = not touching)
+function pushOut(p, r, b) {
+  const c = b.clampPoint(p, new THREE.Vector3());
+  const d = p.clone().sub(c), len = d.length();
+  if (len >= r) return null;
+  if (len > 1e-6) return d.multiplyScalar((r - len) / len);
+  // centre is inside: leave through the nearest face
+  let best = null;
+  for (const a of ['x', 'y', 'z'])
+    for (const v of [b.min[a] - p[a] - r, b.max[a] - p[a] + r])
+      if (!best || Math.abs(v) < Math.abs(best.v)) best = { a, v };
+  const out = new THREE.Vector3();
+  out[best.a] = best.v;
+  return out;
+}
+
+// ---------- movement ----------
+const vel = new THREE.Vector3();
+let turnReady = true;
+
+function teleport(name) {
+  rig.position.add(areas[name].spawn.clone().sub(headPos()));
+  rig.updateMatrixWorld(true);
+  vel.set(0, 0, 0);
+  hands.forEach(h => h.anchor = null);
+  scene.background = new THREE.Color(areas[name].sky);
+}
+
+function collideBody() {
+  for (const [drop, r] of [[0, 0.18], [0.55, 0.3]]) {   // head, belly
+    for (const b of solids) {
+      const p = headPos(); p.y -= drop;
+      const push = pushOut(p, r, b);
+      if (!push) continue;
+      rig.position.add(push);
+      rig.updateMatrixWorld(true);
+      const n = push.normalize(), into = vel.dot(n);
+      if (into < 0) vel.addScaledVector(n, -into);
+      if (n.y > 0.7) vel.multiplyScalar(0.9);           // ground friction
+    }
+  }
+}
+
+function moveHands(dt) {
+  const move = new THREE.Vector3();
+  let count = 0;
+  for (const h of hands) {
+    if (!h.anchor) continue;
+    const delta = handPos(h).sub(h.anchor);
+    // lifted away from the surface, or stretched too far: let go
+    if (delta.dot(h.normal) > 0.004 || delta.length() > 0.7) { h.anchor = null; continue; }
+    move.sub(delta); count++;
+  }
+  if (count) {
+    move.divideScalar(count);
+    rig.position.add(move);
+    vel.lerp(move.divideScalar(dt), 0.35).clampLength(0, 7);
+  } else {
+    vel.y -= 9.8 * dt;
+    rig.position.addScaledVector(vel, dt);
+  }
+  rig.updateMatrixWorld(true);
+
+  for (const h of hands) {
+    if (h.anchor || !h.connected) continue;
+    for (const b of solids) {
+      const p = handPos(h), push = pushOut(p, HAND_R, b);
+      if (!push) continue;
+      h.anchor = p.clone().add(push);
+      h.normal.copy(push).normalize();
+      rig.position.add(push);
+      rig.updateMatrixWorld(true);
+      break;
+    }
+  }
+}
+
+function snapTurn() {
+  for (const src of renderer.xr.getSession().inputSources) {
+    if (src.handedness !== 'right' || !src.gamepad) continue;
+    const x = src.gamepad.axes[2] || 0;
+    if (Math.abs(x) < 0.3) turnReady = true;
+    else if (turnReady && Math.abs(x) > 0.7) {
+      turnReady = false;
+      const before = headPos();
+      rig.rotation.y -= Math.sign(x) * Math.PI / 6;
+      rig.updateMatrixWorld(true);
+      rig.position.add(before.sub(headPos()));
+      rig.updateMatrixWorld(true);
+      hands.forEach(h => h.anchor = null);
+    }
+  }
+}
+
+// ---------- PC preview ----------
+const keys = {};
+let yaw = 0, pitch = 0;
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('pointermove', e => {
+  if (!e.buttons || renderer.xr.isPresenting) return;
+  yaw -= e.movementX * 0.004;
+  pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.004, -1.4, 1.4);
+});
+function desktop(dt) {
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  const f = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const dir = new THREE.Vector3(s, 0, f).applyAxisAngle(camera.up, yaw);
+  rig.position.addScaledVector(dir, 3 * dt);
+  vel.y -= 9.8 * dt;
+  rig.position.y += vel.y * dt;
+  rig.updateMatrixWorld(true);
+}
+
+// ---------- loop ----------
+renderer.xr.addEventListener('sessionstart', () => {
+  camera.rotation.set(0, 0, 0);
+  setTimeout(() => teleport('lobby'), 300);   // wait for headset tracking
+});
+renderer.xr.addEventListener('sessionend', () => {
+  camera.position.set(0, 0, 0);
+  rig.rotation.set(0, 0, 0);
+  teleport('lobby');
+});
+
+const clock = new THREE.Clock();
+teleport('lobby');
+renderer.setAnimationLoop(() => {
+  const dt = Math.max(Math.min(clock.getDelta(), 1 / 30), 0.001);
+  scene.updateMatrixWorld(true);
+  if (renderer.xr.isPresenting) {
+    renderer.xr.updateCamera(camera);
+    snapTurn();
+    moveHands(dt);
+  } else desktop(dt);
+  collideBody();
+  if (headPos().y < -10) teleport('lobby');
+  const hit = portals.find(p => p.area.containsPoint(headPos()));
+  if (hit) teleport(hit.to);
+  for (const h of hands) drawArm(h, dt);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
